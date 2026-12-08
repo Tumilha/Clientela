@@ -48,7 +48,7 @@ async function login(req, res) {
     const cpfApenasNumeros = cpffunc.replace(/\D/g, "");
 
     if (!validarCPF(cpfApenasNumeros)) {
-      return res.status(400).json({ error: "CPF inválido (digitos verificadores incorretos)."});
+      return res.status(400).json({ error: "CPF inválido (digitos verificadores incorretos)." });
     }
 
     // Tenta buscar no model Funcionario
@@ -63,7 +63,7 @@ async function login(req, res) {
     const senhaCorreta = await bcrypt.compare(senha, funcionario.SenhaFunc);
 
     if (!senhaCorreta) {
-      return res.status(401).json({ error: "Senha incorreta."});
+      return res.status(401).json({ error: "Senha incorreta." });
     }
 
     const payload = {
@@ -71,9 +71,9 @@ async function login(req, res) {
       nome: funcionario.NomeFunc,
       cargo: funcionario.Cargo
     }
-    
+
     // Gera o token JWT com validade de 1 hora
-    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: "15m"});
+    const token = jwt.sign(payload, JWT_SECRET, { expiresIn: "15m" });
     const refreshToken = jwt.sign({ cpf: funcionario.CpfFunc }, REFRESH_SECRET, { expiresIn: "7d" });
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
@@ -87,14 +87,14 @@ async function login(req, res) {
     return res.status(200).json({
       message: "Login realizado com sucesso",
       token,
-      funcionario
+      funcionario: funcionarioSemSenha
     });
   } catch (error) {
     console.error("Erro ao realizar login:", error);
     // Retorna a mensagem real do erro para podermos ver exatamente o que falhou
-    return res.status(500).json({ 
+    return res.status(500).json({
       error: "Falha ao realizar login no servidor.",
-      detalhes: error.message 
+      detalhes: error.message
     });
   }
 }

@@ -7,7 +7,7 @@ const estadoInicial = {
   senha: "",
 };
 
-//Função de formatação do CPF
+// Função de formatação do CPF
 function formatarCPF(valor) {
   return valor
     .replace(/\D/g, "")
@@ -28,7 +28,7 @@ function Login({ onLogin }) {
     setCredenciais((atual) => ({ ...atual, [campo]: valor }));
   }
 
-  //Função que formata o CPF na hora
+  // Função que formata o CPF na hora
   function handleCPFChange(evento) {
     atualizarCampo("cpffunc", formatarCPF(evento.target.value));
   }
@@ -38,8 +38,8 @@ function Login({ onLogin }) {
     setErro("");
 
     // Remove espaços e garante que envia limpo
-    const cpfLimpo = credenciais.cpffunc.trim();
-    const senhaLimpa = credenciais.senha.trim();
+    const cpfLimpo = credenciais.cpffunc.replace(/\D/g, "");
+    const senhaLimpa = credenciais.senha;
 
     if (!cpfLimpo || !senhaLimpa) {
       setErro("Preencha o CPF e a senha do funcionário.");
@@ -66,18 +66,19 @@ function Login({ onLogin }) {
 
       // Salva o Token JWT e os dados do funcionário no sessionStorage
       sessionStorage.setItem("token", dados.token);
-      sessionStorage.setItem("funcionario_logado", JSON.stringify(dados.funcionario));
+      sessionStorage.setItem(
+        "funcionario_logado",
+        JSON.stringify(dados.funcionario)
+      );
 
       if (onLogin) {
         await onLogin(dados.funcionario);
       }
 
       setCredenciais(estadoInicial);
-
-      navigate("/caixa")
-
-    } catch (err) {
-      setErro(err.message || "Não foi possível conectar ao servidor.");
+      navigate("/inicial");
+    } catch (error) {
+      setErro(error.message || "Erro ao conectar com o servidor.");
     } finally {
       setEnviando(false);
     }
@@ -103,25 +104,18 @@ function Login({ onLogin }) {
 
         <div className="login-campo">
           <label htmlFor="senha">Senha</label>
-          <input 
-          id="senha"
-          type="password"
-          placeholder="Digite sua senha"
-          value={credenciais.senha}
-          onChange={(e) => atualizarCampo("senha", e.target.value)} 
+          <input
+            id="senha"
+            type="password"
+            placeholder="Digite sua senha"
+            value={credenciais.senha}
+            onChange={(e) => atualizarCampo("senha", e.target.value)}
           />
         </div>
 
         <button type="submit" className="login-botao" disabled={enviando}>
           {enviando ? "Entrando..." : "Entrar"}
         </button>
-
-        <div>
-          <p>Ainda não é cadastrado?</p>
-          <Link to='/funcionario' className="link-criar-conta">
-            Cadastrar novo Funcionário
-          </Link>
-        </div>
 
         <p className="login-rodape"> 🌀 Clientela</p>
       </form>

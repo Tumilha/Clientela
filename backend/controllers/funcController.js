@@ -32,19 +32,43 @@ function validarCPF(cpf) {
 // ADICIONAR FUNCIONÁRIO
 async function create(req, res) {
   try {
-    const { CpfFunc, NomeFunc, Cargo, Salario, Senha } = req.body;
+    const {
+      CpfFunc,
+      NomeFunc,
+      Cargo,
+      Salario,
+      Senha,
+      Admin
+    } = req.body;
 
-    // Garante que o CPF contenha apenas dígitos
-    const cpfLimpo = String(CpfFunc || "").replace(/\D/g, "");
-
-    // 1. Validação se o CPF foi enviado e se é matematicamente válido
-    if (!cpfLimpo || !validarCPF(cpfLimpo)) {
-      return res.status(400).json({ error: "CPF inválido ou não informado." });
+    // Verifica se quem está cadastrando é administrador
+    if (!req.funcionario || req.funcionario.Admin !== true) {
+      return res.status(403).json({
+        error: "Apenas administradores podem cadastrar funcionários."
+      });
     }
 
-    // 2. Validação se a senha foi enviada
-    if (!Senha) {
-      return res.status(400).json({ error: "A senha do funcionário é obrigatória." });
+    // Limpa o CPF
+    const cpfLimpo = String(CpfFunc || "").replace(/\D/g, "");
+
+    if (!cpfLimpo || !validarCPF(cpfLimpo)) {
+      return res.status(400).json({
+        error: "CPF inválido ou não informado."
+      });
+    }
+
+    if (!NomeFunc || !Cargo || !Senha) {
+      return res.status(400).json({
+        error: "Preencha todos os campos obrigatórios."
+      });
+    }
+
+    const salarioNumerico = Number(Salario);
+
+    if (!Number.isFinite(salarioNumerico) || salarioNumerico <= 0) {
+      return res.status(400).json({
+        error: "Informe um salário válido."
+      });
     }
 
     const funcionarioExistente = await prisma.funcionario.findUnique({
@@ -52,28 +76,35 @@ async function create(req, res) {
     });
 
     if (funcionarioExistente) {
-      return res.status(400).json({ error: "Já existe um funcionário cadastrado com este CPF." });
+      return res.status(400).json({
+        error: "Já existe um funcionário cadastrado com este CPF."
+      });
     }
 
-    //Criptografa a senha antes de salvar
+    // Criptografa a senha
     const senhaCriptografada = await bcrypt.hash(Senha, 10);
 
     const funcionario = await prisma.funcionario.create({
       data: {
         CpfFunc: cpfLimpo,
-        NomeFunc,
-        Cargo,
-        Salario: Number(Salario),
-        SenhaFunc: senhaCriptografada
+        NomeFunc: NomeFunc.trim(),
+        Cargo: Cargo.trim(),
+        Salario: salarioNumerico,
+        SenhaFunc: senhaCriptografada,
+        Admin: Admin === true
       }
     });
 
     const { SenhaFunc, ...funcionarioSemSenha } = funcionario;
 
     return res.status(201).json(funcionarioSemSenha);
+
   } catch (error) {
     console.error("Erro ao criar funcionário:", error);
-    return res.status(500).json({ error: "Falha ao criar funcionário" });
+
+    return res.status(500).json({
+      error: "Falha ao criar funcionário."
+    });
   }
 }
 

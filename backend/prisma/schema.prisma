@@ -35,6 +35,7 @@ model Funcionario {
   Cargo    String @db.VarChar(45)
   Salario  Float
   SenhaFunc String @db.VarChar(255)
+  Admin     Boolean @default(false)
 
   Vendas Venda[]
 }
