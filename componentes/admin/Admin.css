@@ -268,3 +268,84 @@ body {
 .stat-box strong {
   color: #1a5286;
 }
+
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+}
+
+.modal-box {
+  background-color: #fff;
+  padding: 20px;
+  border-radius: 8px;
+  width: 500px;
+  max-width: 90%;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.modal-subtitle {
+  font-size: 12px;
+  color: #666;
+  margin-bottom: 10px;
+}
+
+.modal-search-form {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.modal-input-search {
+  flex: 1;
+  padding: 8px;
+}
+
+.modal-btn-search {
+  padding: 8px 15px;
+  cursor: pointer;
+}
+
+.modal-results-container {
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  margin-bottom: 15px;
+}
+
+.modal-no-results {
+  padding: 10px;
+  text-align: center;
+  color: #777;
+}
+
+.modal-result-item {
+  padding: 8px 12px;
+  border-bottom: 1px solid #eee;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+}
+
+.modal-result-price {
+  color: #27ae60;
+  font-weight: bold;
+}
+
+.modal-btn-close {
+  padding: 8px 15px;
+  background: #ccc;
+  border: none;
+  cursor: pointer;
+}
+
+.mt-15 {
+  margin-top: 15px;
+}

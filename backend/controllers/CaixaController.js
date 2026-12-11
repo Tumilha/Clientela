@@ -2,32 +2,75 @@ const prisma = require("../prisma/client");
 
 async function getProductByCode(req, res) {
   try {
-    const { code } = req.params;
+    const rawCode = String(req.params.code || "").trim();
 
-    // Busca no banco onde a coluna 'Codigo' é igual ao valor passado ('001')
+    if (!rawCode) {
+      return res.status(400).json({ error: "Código do produto é obrigatório." });
+    }
+
+    const orConditions = [{ Codigo: rawCode }];
+    const numericId = Number(rawCode);
+
+    if (!Number.isNaN(numericId) && Number.isInteger(numericId) && numericId > 0) {
+      orConditions.push({ IdProduto: numericId });
+    }
+
     const produto = await prisma.produto.findFirst({
       where: {
-        OR: [
-          { Codigo: code },
-          { IdProduto: isNaN(Number(code)) ? undefined : Number(code) }
-        ].filter(Boolean)
-      }
+        OR: orConditions,
+      },
     });
 
     if (!produto) {
       return res.status(404).json({ error: "Produto não encontrado." });
     }
 
-    // Retorna formatado exatamente com os nomes que o Caixa.jsx espera
     return res.status(200).json({
       code: produto.Codigo || String(produto.IdProduto),
       description: produto.NomeProduto,
-      price: Number(produto.Preco)
+      price: Number(produto.Preco),
     });
-
   } catch (error) {
     console.error("Erro ao buscar produto no Caixa:", error);
     return res.status(500).json({ error: "Erro interno no servidor ao buscar produto." });
+  }
+}
+
+async function searchProducts(req, res) {
+  try {
+    const termo = String(req.query.termo || "").trim();
+
+    if (!termo) {
+      return res.status(400).json({ error: "O termo de busca não pode estar vazio." });
+    }
+
+    const orConditions = [
+      { NomeProduto: { contains: termo } },
+      { Codigo: { contains: termo } },
+    ];
+
+    const numericId = Number(termo);
+    if (!Number.isNaN(numericId) && Number.isInteger(numericId) && numericId > 0) {
+      orConditions.push({ IdProduto: numericId });
+    }
+
+    const produtos = await prisma.produto.findMany({
+      where: {
+        OR: orConditions,
+      },
+      take: 20,
+    });
+
+    const produtosFormatados = produtos.map((produto) => ({
+      code: produto.Codigo || String(produto.IdProduto),
+      description: produto.NomeProduto,
+      price: Number(produto.Preco),
+    }));
+
+    return res.status(200).json(produtosFormatados);
+  } catch (error) {
+    console.error("Erro ao pesquisar produtos:", error);
+    return res.status(500).json({ error: "Erro interno no servidor ao realizar a busca." });
   }
 }
 
@@ -43,7 +86,7 @@ async function login(req, res) {
   try {
     const { cpffunc } = req.body;
     const funcionario = await prisma.funcionario.findUnique({
-      where: { CpfFunc: cpffunc }
+      where: { CpfFunc: cpffunc },
     });
 
     if (!funcionario) {
@@ -58,6 +101,7 @@ async function login(req, res) {
 
 module.exports = {
   getProductByCode,
+  searchProducts,
   create,
-  login
+  login,
 };

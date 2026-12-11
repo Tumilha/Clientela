@@ -8,15 +8,18 @@ async function getDashboardData(req, res) {
       include: {
         ItensVenda: {
           include: {
-            Produto: true
-          }
+            Produto: true,
+          },
         },
-        Funcionario: true
-      }
+        Funcionario: true,
+      },
     });
 
-    const valorEstoque = produtos.reduce((acc, p) => acc + (Number(p.Preco) * Number(p.Quantidade)), 0);
-    const produtosEmFalta = produtos.filter(p => Number(p.Quantidade) <= 0).length;
+    const valorEstoque = produtos.reduce(
+      (acc, p) => acc + Number(p.Preco) * Number(p.Quantidade),
+      0
+    );
+    const produtosEmFalta = produtos.filter((p) => Number(p.Quantidade) <= 0).length;
     const totalVendas = vendas.length;
 
     return res.status(200).json({
@@ -25,8 +28,8 @@ async function getDashboardData(req, res) {
       stats: {
         valorEstoque,
         produtosEmFalta,
-        totalVendas
-      }
+        totalVendas,
+      },
     });
   } catch (error) {
     console.error("Erro ao carregar dados do admin:", error);
@@ -37,16 +40,23 @@ async function getDashboardData(req, res) {
 // 2. Busca produto individual pelo Código ou IdProduto
 async function getProductByCode(req, res) {
   try {
-    const { code } = req.params;
-    const numericCode = parseInt(code, 10);
+    const rawCode = String(req.params.code || "").trim();
+
+    if (!rawCode) {
+      return res.status(400).json({ error: "Código do produto é obrigatório." });
+    }
+
+    const orConditions = [{ Codigo: rawCode }];
+    const numericId = Number(rawCode);
+
+    if (!Number.isNaN(numericId) && Number.isInteger(numericId) && numericId > 0) {
+      orConditions.push({ IdProduto: numericId });
+    }
 
     const produto = await prisma.produto.findFirst({
       where: {
-        OR: [
-          { Codigo: code },
-          { IdProduto: isNaN(numericCode) ? undefined : numericCode }
-        ].filter(Boolean)
-      }
+        OR: orConditions,
+      },
     });
 
     if (!produto) {
@@ -63,10 +73,14 @@ async function getProductByCode(req, res) {
 // 3. Exclui produto pelo IdProduto
 async function deleteProduct(req, res) {
   try {
-    const { id } = req.params;
+    const id = Number(req.params.id);
+
+    if (Number.isNaN(id) || id <= 0) {
+      return res.status(400).json({ error: "ID do produto inválido." });
+    }
 
     await prisma.produto.delete({
-      where: { IdProduto: Number(id) }
+      where: { IdProduto: id },
     });
 
     return res.status(200).json({ message: "Produto excluído com sucesso." });
@@ -81,21 +95,21 @@ async function registrarVenda(req, res) {
   try {
     const { items, cpfFunc, valorTotal } = req.body;
 
-    if (!items || items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: "Nenhum item na venda." });
     }
 
-    // Busca o primeiro funcionário cadastrado no banco caso o CPF informado não exista
-    let cpfValido = cpfFunc;
     const funcExistente = await prisma.funcionario.findFirst();
-
     if (!funcExistente) {
-      return res.status(400).json({ error: "É necessário cadastrar ao menos um funcionário no banco antes de registrar vendas." });
+      return res.status(400).json({
+        error: "É necessário cadastrar ao menos um funcionário no banco antes de registrar vendas.",
+      });
     }
 
+    let cpfValido = cpfFunc ? String(cpfFunc).replace(/\D/g, "") : "";
     if (cpfValido) {
       const verificaFunc = await prisma.funcionario.findUnique({
-        where: { CpfFunc: cpfValido }
+        where: { CpfFunc: cpfValido },
       });
       if (!verificaFunc) {
         cpfValido = funcExistente.CpfFunc;
@@ -104,18 +118,20 @@ async function registrarVenda(req, res) {
       cpfValido = funcExistente.CpfFunc;
     }
 
-    // Executa em transação para garantir integridade no banco
     const resultado = await prisma.$transaction(async (tx) => {
-      // 1. Cria a venda principal no modelo Venda
+      const totalCalculado = items.reduce(
+        (acc, item) => acc + Number(item.Preco) * Number(item.qtdDesejada || 1),
+        0
+      );
+
       const novaVenda = await tx.venda.create({
         data: {
           Data: new Date(),
-          ValorTotal: Number(valorTotal),
-          CpfFuncionario: cpfValido
-        }
+          ValorTotal: Number(valorTotal ?? totalCalculado),
+          CpfFuncionario: cpfValido,
+        },
       });
 
-      // 2. Insere os itens na tabela ItemVenda e decrementa o estoque em Produto
       for (const item of items) {
         const qtdDesejada = Number(item.qtdDesejada || 1);
 
@@ -124,17 +140,17 @@ async function registrarVenda(req, res) {
             NotaFiscal: novaVenda.NotaFiscal,
             IdProduto: item.IdProduto,
             Quantidade: qtdDesejada,
-            Preco: Number(item.Preco)
-          }
+            Preco: Number(item.Preco),
+          },
         });
 
         await tx.produto.update({
           where: { IdProduto: item.IdProduto },
           data: {
             Quantidade: {
-              decrement: qtdDesejada
-            }
-          }
+              decrement: qtdDesejada,
+            },
+          },
         });
       }
 
@@ -152,5 +168,5 @@ module.exports = {
   getDashboardData,
   getProductByCode,
   deleteProduct,
-  registrarVenda
+  registrarVenda,
 };
