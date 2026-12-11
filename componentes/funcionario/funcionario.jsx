@@ -130,7 +130,7 @@ function CadastroFuncionario() {
       setFuncionario({ ...estadoInicial });
 
       setTimeout(() => {
-        navigate("/admin");
+        navigate("/inicial");
       }, 1500);
 
     } catch (err) {

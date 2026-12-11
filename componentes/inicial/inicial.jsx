@@ -28,6 +28,11 @@ function Inicial() {
                         <button className="b2">Funcionário</button>
                     </Link>
                 </div>
+                <div className="button-box">
+                    <Link to='/login'>
+                        <button className="b2">Sair</button>
+                    </Link>
+                </div>
 
             </div>
         </div>

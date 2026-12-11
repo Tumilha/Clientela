@@ -7,5 +7,6 @@ router.get('/produto/:code', AdminController.getProductByCode);
 router.delete('/produto/:id', AdminController.deleteProduct);
 router.post('/venda', AdminController.registrarVenda);
 router.get("/funcionarios", AdminController.getFuncionarios);
+router.get("/estatisticas", AdminController.estatisticas);
 
 module.exports = router;

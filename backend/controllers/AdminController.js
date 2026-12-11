@@ -171,10 +171,57 @@ async function getFuncionarios(req, res) {
   }
 }
 
+async function estatisticas(req, res) {
+  try {
+    const [vendas, produtos] = await Promise.all([
+      prisma.venda.aggregate({
+        _sum: {
+          ValorTotal: true
+        },
+        _count: {
+          _all: true
+        }
+      }),
+
+      prisma.produto.findMany({
+        select: {
+          Preco: true,
+          Quantidade: true
+        }
+      })
+    ]);
+
+    const quantidadeEstoque = produtos.reduce(
+      (total, produto) => total + produto.Quantidade,
+      0
+    );
+
+    const valorEstoque = produtos.reduce(
+      (total, produto) => total + produto.Preco * produto.Quantidade,
+      0
+    );
+
+    return res.status(200).json({
+      totalVendas: Number(vendas._sum.ValorTotal || 0),
+      quantidadeVendas: vendas._count._all,
+      quantidadeEstoque,
+      valorEstoque
+    });
+
+  } catch (error) {
+    console.error("Erro ao buscar estatísticas:", error);
+
+    return res.status(500).json({
+      error: "Falha ao buscar estatísticas."
+    });
+  }
+}
+
 module.exports = {
   getDashboardData,
   getProductByCode,
   deleteProduct,
   registrarVenda,
-  getFuncionarios
+  getFuncionarios,
+  estatisticas
 };
