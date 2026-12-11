@@ -3,32 +3,33 @@ import './inicial.css'
 
 function Inicial() {
     return (
-        <div class="c">
-            <h1>Menu</h1>
-            <hr />
-            <div className="a">
-                <Link to='/caixa'>
-                    <button className="b3">Caixa</button>
-                </Link>
-            </div>
-            <div className="a">
-                <Link to='/admin'>
-                    <button className="b4">Admin</button>
-                </Link>
-            </div>
-            <div className="a">
-                <Link to='/cadastro'>
-                    <button className="b2">Cadastro</button>
-                </Link>
-            </div>
+        <div className="inicial-fundo">
+            <div className="menu-card">
+                <h1>Menu</h1>
+                <hr />
+                <div className="button-box">
+                    <Link to='/caixa'>
+                        <button className="b3">Caixa</button>
+                    </Link>
+                </div>
+                <div className="button-box">
+                    <Link to='/admin'>
+                        <button className="b4">Admin</button>
+                    </Link>
+                </div>
+                <div className="button-box">
+                    <Link to='/cadastro'>
+                        <button className="b2">Cadastro</button>
+                    </Link>
+                </div>
 
-            <div className="a">
-                <Link to='/funcionario'>
-                    <button className="b2">Funcionario</button>
-                </Link>
+                <div className="button-box">
+                    <Link to='/funcionario'>
+                        <button className="b2">Funcionário</button>
+                    </Link>
+                </div>
+
             </div>
-
-
         </div>
     );
 }
