@@ -1,31 +1,130 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import './Caixa.css';
 
 function Caixa() {
+  const navigate = useNavigate();
+
   const [code, setCode] = useState('');
   const [currentProduct, setCurrentProduct] = useState(null);
   const [cart, setCart] = useState([]);
   const [receivedAmount, setReceivedAmount] = useState(0);
   const [isLoadingProduct, setIsLoadingProduct] = useState(false);
-  const inputRef = useRef(null);
+  const [isSubmittingSale, setIsSubmittingSale] = useState(false);
 
-  // Mantém o input sempre focado
+  // Estados do Modal de Pesquisa (F3)
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQty, setSearchQty] = useState(1);
+  const [searchResult, setSearchResult] = useState(null);
+  const [searchError, setSearchError] = useState('');
+  const [isSearching, setIsSearching] = useState(false);
+
+  const inputRef = useRef(null);
+  const searchInputRef = useRef(null);
+
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
+  useEffect(() => {
+    if (searchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 30);
+    } else {
+      setTimeout(() => inputRef.current?.focus(), 30);
+    }
+  }, [searchOpen]);
+
   const subtotal = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);
   const change = receivedAmount > subtotal ? receivedAmount - subtotal : 0;
 
-  // Funções de Ações / Atalhos
-  const handleNovaVenda = useCallback(() => {
-    if (window.confirm('Deseja iniciar uma nova venda?')) {
-      setCart([]);
-      setCurrentProduct(null);
-      setReceivedAmount(0);
-      setCode('');
-    }
+  const fetchProductByCode = useCallback(async (rawCode) => {
+    const clean = String(rawCode || '').trim();
+    if (!clean) return null;
+
+    const response = await fetch(
+      `http://localhost:3000/caixa/produto/${encodeURIComponent(clean)}`
+    );
+    if (!response.ok) return null;
+    return await response.json();
   }, []);
+
+  const addProductToCart = useCallback((product, qtdToAdd = 1) => {
+    setCurrentProduct(product);
+    setCart((prevCart) => {
+      const existingIndex = prevCart.findIndex((item) => item.code === product.code);
+      if (existingIndex >= 0) {
+        const updated = [...prevCart];
+        updated[existingIndex] = {
+          ...updated[existingIndex],
+          quantity: updated[existingIndex].quantity + qtdToAdd,
+        };
+        return updated;
+      }
+      return [
+        ...prevCart,
+        {
+          ...product,
+          id: `${product.code}-${Date.now()}`,
+          quantity: qtdToAdd,
+        },
+      ];
+    });
+  }, []);
+
+  const openSearchModal = useCallback(() => {
+    setSearchError('');
+    setSearchResult(null);
+    setSearchQty(1);
+    setSearchQuery(code.trim());
+    setSearchOpen(true);
+  }, [code]);
+
+  const handleModalSearchSubmit = async (e) => {
+    e.preventDefault();
+    const termo = searchQuery.trim();
+    if (!termo || isSearching) return;
+
+    setIsSearching(true);
+    setSearchError('');
+    setSearchResult(null);
+
+    try {
+      const prod = await fetchProductByCode(termo);
+      if (!prod) {
+        setSearchError('Produto não encontrado para esse código.');
+      } else {
+        setSearchResult(prod);
+      }
+    } catch (err) {
+      console.error('Erro ao buscar produto no modal:', err);
+      setSearchError('Erro ao conectar com o servidor.');
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleSelectSearchedProduct = () => {
+    if (!searchResult) return;
+    const qtd = Math.max(1, parseInt(searchQty, 10) || 1);
+    addProductToCart(searchResult, qtd);
+    setCode('');
+    setSearchOpen(false);
+    setSearchQuery('');
+    setSearchResult(null);
+    setSearchQty(1);
+  };
+
+  const handleNovaVenda = useCallback(() => {
+    if (cart.length > 0 && !window.confirm('Deseja iniciar uma nova venda?')) {
+      return;
+    }
+    setCart([]);
+    setCurrentProduct(null);
+    setReceivedAmount(0);
+    setCode('');
+    inputRef.current?.focus();
+  }, [cart.length]);
 
   const handleExcluirItem = useCallback(() => {
     if (cart.length === 0) {
@@ -34,36 +133,128 @@ function Caixa() {
     }
     setCart((prevCart) => {
       const updated = [...prevCart];
-      updated.pop(); // Remove o último item adicionado
-      if (updated.length === 0) setCurrentProduct(null);
+      updated.pop();
+      const lastItem = updated[updated.length - 1] || null;
+      setCurrentProduct(lastItem);
       return updated;
     });
   }, [cart.length]);
 
-  const handleFinalizarVenda = useCallback(() => {
+  const handleAlterarQuantidade = useCallback(() => {
+    if (cart.length === 0) {
+      alert('Adicione um produto antes de alterar a quantidade.');
+      return;
+    }
+
+    const targetCode = currentProduct?.code || cart[cart.length - 1].code;
+    const targetItem = cart.find((i) => i.code === targetCode) || cart[cart.length - 1];
+
+    const novaQtdRaw = prompt(
+      `Alterar quantidade de "${targetItem.description}" (atual: ${targetItem.quantity}):`,
+      String(targetItem.quantity)
+    );
+    if (novaQtdRaw === null) return;
+
+    const novaQtd = parseInt(novaQtdRaw, 10);
+    if (isNaN(novaQtd) || novaQtd <= 0) {
+      alert('Informe uma quantidade válida maior que zero.');
+      return;
+    }
+
+    setCart((prev) =>
+      prev.map((item) =>
+        item.code === targetItem.code ? { ...item, quantity: novaQtd } : item
+      )
+    );
+    setCurrentProduct((prev) =>
+      prev && prev.code === targetItem.code ? { ...prev, quantity: novaQtd } : prev
+    );
+  }, [cart, currentProduct]);
+
+  const handleFinalizarVenda = useCallback(async () => {
     if (cart.length === 0) {
       alert('O carrinho está vazio.');
       return;
     }
-    const valorPago = prompt(`Subtotal: R$ ${subtotal.toFixed(2)}. Digite o valor recebido:`, subtotal.toFixed(2));
-    if (valorPago !== null) {
-      const pago = parseFloat(valorPago.replace(',', '.'));
-      if (isNaN(pago) || pago < subtotal) {
-        alert('Valor recebido inválido ou insuficiente!');
-      } else {
-        setReceivedAmount(pago);
-        alert(`Venda finalizada com sucesso! Troco: R$ ${(pago - subtotal).toFixed(2)}`);
-        // Limpa para a próxima venda
-        setCart([]);
-        setCurrentProduct(null);
-        setReceivedAmount(0);
-      }
-    }
-  }, [cart.length, subtotal]);
+    if (isSubmittingSale) return;
 
-  // Listener global para os Atalhos de Teclado (F-keys)
+    const valorPagoRaw = prompt(
+      `Subtotal: R$ ${subtotal.toFixed(2)}. Digite o valor recebido:`,
+      subtotal.toFixed(2)
+    );
+    if (valorPagoRaw === null) return;
+
+    const pago = parseFloat(valorPagoRaw.replace(',', '.'));
+    if (isNaN(pago) || pago < subtotal) {
+      alert('Valor recebido inválido ou insuficiente!');
+      return;
+    }
+
+    setIsSubmittingSale(true);
+
+    try {
+      const cpfFunc = sessionStorage.getItem('cpffunc') || '00000000000';
+
+      const response = await fetch('http://localhost:3000/caixa/venda', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          items: cart.map((item) => ({
+            idProduto: item.idProduto,
+            code: item.code,
+            quantity: item.quantity,
+            price: item.price,
+          })),
+          cpfFunc,
+          valorTotal: subtotal,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        alert(`Erro ao registrar venda: ${data.error || 'Falha no servidor.'}`);
+        return;
+      }
+
+      const trocoCalculado = pago - subtotal;
+      setReceivedAmount(pago);
+      alert(
+        `Venda #${data.venda?.NotaFiscal ?? ''} registrada com sucesso! Troco: R$ ${trocoCalculado
+          .toFixed(2)
+          .replace('.', ',')}`
+      );
+
+      setCart([]);
+      setCurrentProduct(null);
+      setReceivedAmount(0);
+      setCode('');
+      inputRef.current?.focus();
+    } catch (err) {
+      console.error('Erro ao finalizar venda:', err);
+      alert('Erro ao conectar com o servidor ao registrar a venda.');
+    } finally {
+      setIsSubmittingSale(false);
+    }
+  }, [cart, isSubmittingSale, subtotal]);
+
+  const handleVoltarMenu = () => {
+    if (cart.length > 0 && !window.confirm('Deseja sair do caixa e voltar ao menu?')) {
+      return;
+    }
+    navigate('/Inicial');
+  };
+
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
+      if (e.key === 'Escape' && searchOpen) {
+        e.preventDefault();
+        setSearchOpen(false);
+        return;
+      }
+
       if (['F2', 'F3', 'F5', 'F6', 'F9', 'F11'].includes(e.key)) {
         e.preventDefault();
       }
@@ -73,13 +264,13 @@ function Caixa() {
           inputRef.current?.focus();
           break;
         case 'F3':
-          alert('Funcionalidade de Pesquisa de Produtos (Abra seu modal aqui)');
+          openSearchModal();
           break;
         case 'F5':
           handleExcluirItem();
           break;
         case 'F6':
-          alert('Funcionalidade de Alterar Quantidade');
+          handleAlterarQuantidade();
           break;
         case 'F9':
           handleNovaVenda();
@@ -100,9 +291,15 @@ function Caixa() {
     return () => {
       window.removeEventListener('keydown', handleGlobalKeyDown);
     };
-  }, [handleExcluirItem, handleNovaVenda, handleFinalizarVenda]);
+  }, [
+    handleAlterarQuantidade,
+    handleExcluirItem,
+    handleFinalizarVenda,
+    handleNovaVenda,
+    openSearchModal,
+    searchOpen,
+  ]);
 
-  // Adicionar produto via Enter no Input (Com trava contra múltiplos disparos)
   const handleKeyDownInput = async (e) => {
     if (e.key !== 'Enter' || code.trim() === '' || isLoadingProduct || e.repeat) {
       return;
@@ -111,24 +308,9 @@ function Caixa() {
     setIsLoadingProduct(true);
 
     try {
-      const response = await fetch(`http://localhost:3000/caixa/produto/${code}`);
-      if (response.ok) {
-        const product = await response.json();
-        setCurrentProduct(product);
-
-        setCart((prevCart) => {
-          const existingIndex = prevCart.findIndex((item) => item.code === product.code);
-          if (existingIndex >= 0) {
-            const updated = [...prevCart];
-            updated[existingIndex] = {
-              ...updated[existingIndex],
-              quantity: updated[existingIndex].quantity + 1,
-            };
-            return updated;
-          }
-          return [...prevCart, { ...product, id: Date.now(), quantity: 1 }];
-        });
-
+      const product = await fetchProductByCode(code.trim());
+      if (product) {
+        addProductToCart(product, 1);
         setCode('');
       } else {
         alert('Produto não encontrado!');
@@ -145,25 +327,36 @@ function Caixa() {
   return (
     <div className="pdv-wrapper">
       <div className="pdv-container">
-       
-        {/* Cabeçalho */}
-        <header className="header">
+        <header className="header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div className="logo">
             <span className="logo-icon">🌀</span>
             <span className="logo-text">clientela</span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleVoltarMenu}
+            style={{
+              padding: '8px 14px',
+              borderRadius: '6px',
+              border: 'none',
+              backgroundColor: '#334155',
+              color: '#ffffff',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Voltar ao Menu
+          </button>
         </header>
 
-        {/* Conteúdo Principal */}
         <div className="main-content">
-         
-          {/* PAINEL ESQUERDO */}
           <div className="left-panel">
             <div className="status-box">CAIXA ABERTO</div>
 
             <div className="product-image-box">
               <svg viewBox="0 0 24 24" width="80" height="80" fill="#92a0b3">
-                <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/>
+                <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z" />
               </svg>
             </div>
 
@@ -181,33 +374,45 @@ function Caixa() {
 
             <div className="info-row">
               <span>VALOR UNITÁRIO</span>
-              <strong>R$ {currentProduct ? currentProduct.price.toFixed(2).replace('.', ',') : '0,00'}</strong>
+              <strong>
+                R$ {currentProduct ? currentProduct.price.toFixed(2).replace('.', ',') : '0,00'}
+              </strong>
             </div>
 
             <div className="info-row">
               <span>TOTAL ITEM</span>
               <strong>
-                R$ {currentProduct
-                  ? (currentProduct.price * (cart.find(i => i.code === currentProduct.code)?.quantity || 1)).toFixed(2).replace('.', ',')
+                R${' '}
+                {currentProduct
+                  ? (
+                      currentProduct.price *
+                      (cart.find((i) => i.code === currentProduct.code)?.quantity || 1)
+                    )
+                      .toFixed(2)
+                      .replace('.', ',')
                   : '0,00'}
               </strong>
             </div>
 
-            {/* Grid de Atalhos */}
             <div className="shortcuts-grid">
-              <button onClick={() => inputRef.current?.focus()}>F2 Código</button>
-              <button onClick={() => alert('Pesquisa')}>F3 Pesquisa</button>
-              <button onClick={() => alert('CPF na Nota')}>CS/F11 CPF</button>
-              <button onClick={handleExcluirItem}>F5 Excluir</button>
-              <button onClick={() => alert('Alterar Qtd')}>F6 Alterar</button>
-              <button onClick={() => alert('Produto')}>Ctrl+R Produto</button>
-              <button onClick={handleNovaVenda}>F9 Nova</button>
-              <button onClick={handleFinalizarVenda}>F11 Venda</button>
-              <button onClick={() => { setCode(''); setCurrentProduct(null); }}>ESC Sair</button>
+              <button type="button" onClick={() => inputRef.current?.focus()}>F2 Código</button>
+              <button type="button" onClick={openSearchModal}>F3 Pesquisa</button>
+              <button type="button" onClick={handleExcluirItem}>F5 Excluir</button>
+              <button type="button" onClick={handleAlterarQuantidade}>F6 Alterar</button>
+              <button type="button" onClick={handleNovaVenda}>F9 Nova</button>
+              <button type="button" onClick={handleFinalizarVenda}>F11 Venda</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCode('');
+                  setCurrentProduct(null);
+                }}
+              >
+                ESC Limpar
+              </button>
             </div>
           </div>
 
-          {/* PAINEL DIREITO */}
           <div className="right-panel">
             <div className="table-header-title">LISTA DE PRODUTOS</div>
 
@@ -246,7 +451,6 @@ function Caixa() {
               </table>
             </div>
 
-            {/* Footer de Totais */}
             <div className="totals-footer">
               <div className="total-box">
                 <span className="total-label">TOTAL RECEBIDO</span>
@@ -262,9 +466,156 @@ function Caixa() {
               </div>
             </div>
           </div>
-
         </div>
       </div>
+
+      {searchOpen && (
+        <div
+          className="modal-backdrop"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 999,
+            padding: '16px',
+          }}
+          onClick={() => setSearchOpen(false)}
+        >
+          <div
+            className="modal-card"
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '10px',
+              width: '100%',
+              maxWidth: '440px',
+              padding: '20px',
+              boxShadow: '0 16px 36px rgba(0, 0, 0, 0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong style={{ fontSize: '16px', color: '#1e293b' }}>
+                Buscar Produto (F3)
+              </strong>
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                style={{
+                  border: 'none',
+                  background: '#f1f5f9',
+                  color: '#334155',
+                  borderRadius: '6px',
+                  padding: '4px 10px',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                }}
+              >
+                ESC
+              </button>
+            </div>
+
+            <form onSubmit={handleModalSearchSubmit} style={{ display: 'flex', gap: '8px' }}>
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Digite o código (ex: 001)"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{
+                  flex: 1,
+                  padding: '10px 12px',
+                  borderRadius: '6px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '14px',
+                }}
+              />
+              <button
+                type="submit"
+                disabled={isSearching}
+                style={{
+                  padding: '10px 14px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  backgroundColor: '#2563eb',
+                  color: '#fff',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {isSearching ? '...' : 'Buscar'}
+              </button>
+            </form>
+
+            {searchError && (
+              <div style={{ color: '#dc2626', fontSize: '13px', fontWeight: 500 }}>
+                {searchError}
+              </div>
+            )}
+
+            {searchResult && (
+              <div
+                style={{
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '8px',
+                  padding: '12px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, color: '#0f172a' }}>
+                    [{searchResult.code}] {searchResult.description}
+                  </div>
+                  <div style={{ fontSize: '13px', color: '#475569', marginTop: '2px' }}>
+                    Preço: R$ {Number(searchResult.price).toFixed(2).replace('.', ',')}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <input
+                    type="number"
+                    min="1"
+                    value={searchQty}
+                    onChange={(e) => setSearchQty(e.target.value)}
+                    style={{
+                      width: '62px',
+                      padding: '8px',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '14px',
+                      textAlign: 'center',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSelectSearchedProduct}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      backgroundColor: '#16a34a',
+                      color: '#fff',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Adicionar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

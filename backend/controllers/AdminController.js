@@ -15,8 +15,11 @@ async function getDashboardData(req, res) {
       }
     });
 
-    const valorEstoque = produtos.reduce((acc, p) => acc + (Number(p.Preco) * Number(p.Quantidade)), 0);
-    const produtosEmFalta = produtos.filter(p => Number(p.Quantidade) <= 0).length;
+    const valorEstoque = produtos.reduce(
+      (acc, p) => acc + Number(p.Preco) * Number(p.Quantidade),
+      0
+    );
+    const produtosEmFalta = produtos.filter((p) => Number(p.Quantidade) <= 0).length;
     const totalVendas = vendas.length;
 
     return res.status(200).json({
@@ -79,18 +82,19 @@ async function deleteProduct(req, res) {
 // 4. Registra Venda de Produtos e atualiza Estoque no MySQL
 async function registrarVenda(req, res) {
   try {
-    const { items, cpfFunc, valorTotal } = req.body;
+    const { items, cpfFunc, cpfCliente, valorTotal } = req.body;
 
     if (!items || items.length === 0) {
       return res.status(400).json({ error: "Nenhum item na venda." });
     }
 
-    // Busca o primeiro funcionário cadastrado no banco caso o CPF informado não exista
     let cpfValido = cpfFunc;
     const funcExistente = await prisma.funcionario.findFirst();
 
     if (!funcExistente) {
-      return res.status(400).json({ error: "É necessário cadastrar ao menos um funcionário no banco antes de registrar vendas." });
+      return res.status(400).json({
+        error: "É necessário cadastrar ao menos um funcionário no banco antes de registrar vendas."
+      });
     }
 
     if (cpfValido) {
@@ -104,32 +108,37 @@ async function registrarVenda(req, res) {
       cpfValido = funcExistente.CpfFunc;
     }
 
-    // Executa em transação para garantir integridade no banco
     const resultado = await prisma.$transaction(async (tx) => {
-      // 1. Cria a venda principal no modelo Venda
+      const vendaData = {
+        Data: new Date(),
+        ValorTotal: Number(valorTotal),
+        CpfFuncionario: cpfValido
+      };
+
+      if (cpfCliente) {
+        vendaData.CpfCliente = cpfCliente;
+      }
+
       const novaVenda = await tx.venda.create({
-        data: {
-          Data: new Date(),
-          ValorTotal: Number(valorTotal),
-          CpfFuncionario: cpfValido
-        }
+        data: vendaData
       });
 
-      // 2. Insere os itens na tabela ItemVenda e decrementa o estoque em Produto
       for (const item of items) {
-        const qtdDesejada = Number(item.qtdDesejada || 1);
+        const qtdDesejada = Number(item.qtdDesejada ?? item.quantity ?? 1);
+        const precoUnit = Number(item.Preco ?? item.price);
+        const idProduto = Number(item.IdProduto ?? item.idProduto);
 
         await tx.itemVenda.create({
           data: {
             NotaFiscal: novaVenda.NotaFiscal,
-            IdProduto: item.IdProduto,
+            IdProduto: idProduto,
             Quantidade: qtdDesejada,
-            Preco: Number(item.Preco)
+            Preco: precoUnit
           }
         });
 
         await tx.produto.update({
-          where: { IdProduto: item.IdProduto },
+          where: { IdProduto: idProduto },
           data: {
             Quantidade: {
               decrement: qtdDesejada
@@ -141,10 +150,24 @@ async function registrarVenda(req, res) {
       return novaVenda;
     });
 
-    return res.status(201).json({ message: "Venda realizada com sucesso!", venda: resultado });
+    return res.status(201).json({
+      message: "Venda realizada com sucesso!",
+      venda: resultado
+    });
   } catch (error) {
     console.error("Erro ao registrar venda:", error);
     return res.status(500).json({ error: "Erro ao processar venda no banco." });
+  }
+}
+
+// 5. Lista todos os funcionários cadastrados
+async function getFuncionarios(req, res) {
+  try {
+    const funcionarios = await prisma.funcionario.findMany();
+    return res.status(200).json(funcionarios);
+  } catch (error) {
+    console.error("Erro ao listar funcionários:", error);
+    return res.status(500).json({ error: "Erro ao buscar funcionários." });
   }
 }
 
@@ -152,5 +175,6 @@ module.exports = {
   getDashboardData,
   getProductByCode,
   deleteProduct,
-  registrarVenda
+  registrarVenda,
+  getFuncionarios
 };
